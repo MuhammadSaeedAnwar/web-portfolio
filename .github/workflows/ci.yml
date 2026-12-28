@@ -1,0 +1,44 @@
+name: CI
+'on':
+  push:
+    branches:
+    - main
+  pull_request: {}
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      with:
+        node-version: '22'
+        package-manager-cache: false
+    - name: Lint HTML
+      run: |
+        npx --yes htmlhint@1.1.4 --rules 'tag-pair,title-require,doctype-first' ./*.html
+    - name: Test page structure
+      run: |
+        python3 - <<'PY'
+        from pathlib import Path
+        import re, json
+        pages=list(Path(".").glob("*.html"))
+        assert pages
+        for page in pages:
+            html=page.read_text(encoding="utf-8-sig")
+            assert re.search(r"<title[^>]*>\s*[^<\s]",html,re.I),page
+            assert re.search(r"<body\b",html,re.I),page
+        for config in Path(".").glob("*.json"):
+            json.loads(config.read_text())
+        PY
